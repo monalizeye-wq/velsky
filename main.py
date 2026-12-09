@@ -14,6 +14,9 @@ chat_history = {}
 GROQ_KEY = os.getenv("GROQ_API_KEY", "")
 POLLINATIONS_KEY = os.getenv("POLLINATIONS_KEY", "")
 
+# ===== KUNCI CHANNEL - CUMA DI SINI BOT BALES =====
+ALLOWED_CHANNEL_NAMES = {"ai-chat"}  # cuma di #ai-chat + DM
+
 GAMBAR_KEYWORDS = ["buatkan gambar", "bikin gambar", "buat gambar", "buatin gambar", "buatin", "buatkan", "bikin", "gambar", "draw", "gambarkan", "image", "lukis", "buatin foto", "buatkan foto", "foto"]
 
 def bersihin_prompt(text):
@@ -23,7 +26,6 @@ def bersihin_prompt(text):
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
-# ===== JAWABAN LOKAL - BIAR TETEP NYAMBUNG KALAU API LAGI DOWN =====
 def jawaban_lokal(pertanyaan):
     q = pertanyaan.lower()
     if "kata kata" in q or "kata-kata" in q or "quotes" in q or "motivasi" in q or "kata2" in q:
@@ -91,8 +93,6 @@ async def tanya_ai(pertanyaan, history_text):
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": f"Riwayat:\n{history_text}\nUser: {pertanyaan}"}
     ]
-
-    # 1. GROQ - MODEL BARU YANG MASIH AKTIF
     if GROQ_KEY:
         try:
             async with aiohttp.ClientSession() as session:
@@ -108,8 +108,6 @@ async def tanya_ai(pertanyaan, history_text):
                         print("GROQ STATUS:", resp.status)
         except Exception as e:
             print("GROQ ERROR:", e)
-
-    # 2. CADANGAN: POLLINATIONS
     try:
         async with aiohttp.ClientSession() as session:
             headers = {"Content-Type": "application/json"}
@@ -125,13 +123,11 @@ async def tanya_ai(pertanyaan, history_text):
                         return jawaban.strip()
     except Exception as e:
         print("POLLI ERROR:", e)
-
-    # 3. TERAKHIR: JAWABAN LOKAL
     return jawaban_lokal(pertanyaan)
 
 @client.event
 async def on_ready():
-    print(f"veLsky AI {client.user} online! Versi Lancar + Lokal ON")
+    print(f"veLsky AI {client.user} online! Cuma di #ai-chat ON")
 
 @client.event
 async def on_message(message):
@@ -142,6 +138,12 @@ async def on_message(message):
         return
     content_lower = content.lower()
     mention = message.author.mention
+
+    # ===== KUNCI: CUMA DI #ai-chat + DM =====
+    is_dm = isinstance(message.channel, discord.DMChannel)
+    channel_name = getattr(message.channel, 'name', '').lower()
+    if not is_dm and channel_name not in ALLOWED_CHANNEL_NAMES:
+        return
 
     # ===== GAMBAR =====
     is_gambar = False
