@@ -14,9 +14,6 @@ chat_history = {}
 GROQ_KEY = os.getenv("GROQ_API_KEY", "")
 POLLINATIONS_KEY = os.getenv("POLLINATIONS_KEY", "")
 
-# ===== KUNCI CHANNEL - CUMA DI SINI BOT BALES =====
-ALLOWED_CHANNEL_NAMES = {"ai-chat"}  # cuma di #ai-chat + DM
-
 GAMBAR_KEYWORDS = ["buatkan gambar", "bikin gambar", "buat gambar", "buatin gambar", "buatin", "buatkan", "bikin", "gambar", "draw", "gambarkan", "image", "lukis", "buatin foto", "buatkan foto", "foto"]
 
 def bersihin_prompt(text):
@@ -62,7 +59,7 @@ def jawaban_lokal(pertanyaan):
     if "kangen" in q:
         return "Kangen siapa nih? Spill dong, jangan disimpen sendiri 👀"
     if "bosen" in q or "bosan" in q:
-        return "Bosen ya? Mau aku ceritain joke receh? Atau mau aku bikinin gambar? Ketik aja `buatin gambar kucing`"
+        return "Bosen ya? Mau aku ceritain joke receh? Atau mau aku bikinin gambar? Tag aku aja `buatin gambar kucing`"
     if "joke" in q or "lucu" in q or "lawak" in q or "gombal" in q:
         return random.choice([
             "Kenapa ayam nyebrang jalan? Karena dia mau ke seberang. 😭 Maaf garing.",
@@ -77,7 +74,7 @@ def jawaban_lokal(pertanyaan):
             "Anjirrr, spill dong ada apa!"
         ])
     if "siapa kamu" in q or "kamu siapa" in q or "nama kamu" in q:
-        return "Aku veLsky! AI buatan kamu sendiri, temen ngobrol + temen bikin gambar. Mau ngobrol apa hari ini?"
+        return "Aku veLsky! AI buatan kamu sendiri, temen ngobrol + temen bikin gambar. Tag aku aja kalau mau ngobrol!"
     if "makan" in q or "lapar" in q or "laper" in q:
         return "Laper ya? Makan gih, jangan ditahan-tahan. Makan apa nih enaknya? Mie goreng?"
     return random.choice([
@@ -127,7 +124,7 @@ async def tanya_ai(pertanyaan, history_text):
 
 @client.event
 async def on_ready():
-    print(f"veLsky AI {client.user} online! Cuma di #ai-chat ON")
+    print(f"veLsky AI {client.user} online! Versi Publik Mention ON")
 
 @client.event
 async def on_message(message):
@@ -139,13 +136,13 @@ async def on_message(message):
     content_lower = content.lower()
     mention = message.author.mention
 
-    # ===== KUNCI: CUMA DI #ai-chat + DM =====
+    # ===== KUNCI PUBLIK: CUMA BALES KALAU DI-MENTION ATAU DI DM =====
     is_dm = isinstance(message.channel, discord.DMChannel)
-    channel_name = getattr(message.channel, 'name', '').lower()
-    if not is_dm and channel_name not in ALLOWED_CHANNEL_NAMES:
+    is_mentioned = client.user in message.mentions
+    if not (is_dm or is_mentioned):
         return
 
-    # ===== GAMBAR =====
+    # ===== GAMBAR - HARUS MENTION JUGA =====
     is_gambar = False
     for kw in GAMBAR_KEYWORDS:
         if kw in content_lower:
@@ -154,7 +151,7 @@ async def on_message(message):
     if is_gambar:
         prompt_gambar = bersihin_prompt(content_lower)
         if len(prompt_gambar) < 2:
-            await message.reply(f"{mention} Mau gambar apa? Contoh: `buatin gambar kucing astronot`")
+            await message.reply(f"{mention} Mau gambar apa? Contoh: `@veLsky buatin gambar kucing astronot`")
             return
         loading_msg = await message.reply(f"{mention} 🎨 Lagi bikin gambar **{prompt_gambar}**... tunggu 5-10 detik ya ⏳")
         try:
@@ -167,7 +164,7 @@ async def on_message(message):
             async with aiohttp.ClientSession() as session:
                 async with session.get(image_url, headers=headers, timeout=60) as resp:
                     if resp.status in [503, 429]:
-                        await loading_msg.edit(content=f"{mention} 😭 Server gambarnya lagi penuh, coba lagi 10 detik lagi ya!\nKetik lagi: `buatin gambar {prompt_gambar}`")
+                        await loading_msg.edit(content=f"{mention} 😭 Server gambarnya lagi penuh, coba lagi 10 detik lagi ya!\nKetik lagi: `@veLsky buatin gambar {prompt_gambar}`")
                         return
                     if resp.status != 200:
                         await loading_msg.edit(content=f"{mention} Gagal bikin gambar, coba lagi ya!")
@@ -185,13 +182,14 @@ async def on_message(message):
                 pass
         return
 
-    # ===== CHAT AUTO REPLY + MENTION =====
+    # ===== CHAT - MENTION ONLY =====
     if content_lower.startswith(("!", "/", "vel ", "vh", "vz", "v ")):
         return
     if len(content) < 2:
         return
     pertanyaan = re.sub(r'<@!?\d+>', '', content).strip()
     if not pertanyaan:
+        await message.reply(f"{mention} Halo! Mau nanya apa? Tag aku aja kayak `@veLsky kasih kata kata hari ini`")
         return
 
     async with message.channel.typing():
