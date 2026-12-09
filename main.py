@@ -97,7 +97,7 @@ async def tanya_ai(pertanyaan, history_text):
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.post("https://api.groq.com/openai/v1/chat/completions",
-                    json={"model": "llama-3.1-8b-instant", "messages": messages, "max_tokens": 500, "temperature": 0.8},
+                    json={"model": "openai/gpt-oss-120b", "messages": messages, "max_tokens": 500, "temperature": 0.8},
                     headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"}, timeout=20) as resp:
                     if resp.status == 200:
                         data_json = await resp.json()
