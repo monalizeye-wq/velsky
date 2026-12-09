@@ -28,12 +28,9 @@ def bersihin_prompt(text):
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
-def is_error_json(text):
-    return text.strip().startswith("{") and ("status" in text or "error" in text or "SERVICE_UNAVAILABLE" in text)
-
 @client.event
 async def on_ready():
-    print(f"veLsky AI {client.user} online! Mention ON")
+    print(f"veLsky AI {client.user} online! API Baru ON")
 
 @client.event
 async def on_message(message):
@@ -45,7 +42,7 @@ async def on_message(message):
     content_lower = content.lower()
     mention = message.author.mention
 
-    # ===== 1. GAMBAR + MENTION =====
+    # ===== 1. GAMBAR + MENTION - TURBO CEPET =====
     is_gambar = False
     for kw in GAMBAR_KEYWORDS:
         if kw in content_lower:
@@ -86,7 +83,7 @@ async def on_message(message):
                 pass
         return
 
-    # ===== 2. AUTO REPLY CHAT + MENTION =====
+    # ===== 2. AUTO REPLY CHAT + MENTION - API BARU POST =====
     if content_lower.startswith(("!", "/", "vel ", "vh", "vz", "v ")):
         return
     if len(content) < 2:
@@ -103,32 +100,44 @@ async def on_message(message):
             history_text = ""
             for h in chat_history[uid][-4:]:
                 history_text += f"User: {h['q']}\nAI: {h['a']}\n"
-            prompt = f"Kamu adalah veLsky, AI yang ramah, lucu, santai, gaya bahasa anak Indonesia, gaul tapi sopan, suka pakai emoji dikit. Jawab singkat, maksimal 3 paragraf. Jangan bilang kamu Meta AI. Kamu adalah veLsky.\n\nRiwayat:\n{history_text}\nUser: {pertanyaan}\nveLsky:"
-            encoded = urllib.parse.quote(prompt)
-            headers = {}
+
+            system_prompt = "Kamu adalah veLsky, AI yang ramah, lucu, santai, gaya bahasa anak Indonesia, gaul tapi sopan, suka pakai emoji dikit. Jawab singkat, maksimal 3 paragraf. Jangan bilang kamu Meta AI. Kamu adalah veLsky."
+
+            headers = {"Content-Type": "application/json"}
             if POLLINATIONS_KEY:
                 headers["Authorization"] = f"Bearer {POLLINATIONS_KEY}"
+
+            payload = {
+                "model": "openai",
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": f"Riwayat:\n{history_text}\nUser: {pertanyaan}"}
+                ],
+                "max_tokens": 500
+            }
+
             jawaban = ""
-            for attempt in range(3):
-                try:
-                    async with aiohttp.ClientSession() as session:
-                        async with session.get(f"https://text.pollinations.ai/{encoded}", headers=headers, timeout=30) as resp:
-                            jawaban = await resp.text()
-                            if is_error_json(jawaban):
-                                jawaban = ""
-                                await asyncio.sleep(3)
-                                continue
-                            break
-                except:
-                    await asyncio.sleep(3)
-                    continue
-            if not jawaban or len(jawaban) < 2 or is_error_json(jawaban):
-                await message.reply(f"{mention} 😭 Waduh server AI-nya lagi penuh banget, coba lagi 10 detik lagi ya!")
+            async with aiohttp.ClientSession() as session:
+                async with session.post("https://text.pollinations.ai/openai", json=payload, headers=headers, timeout=30) as resp:
+                    if resp.status == 200:
+                        data_json = await resp.json()
+                        try:
+                            jawaban = data_json["choices"][0]["message"]["content"]
+                        except:
+                            jawaban = ""
+                    else:
+                        print("API ERROR STATUS:", resp.status)
+                        jawaban = ""
+
+            if not jawaban or len(jawaban) < 2 or "404" in jawaban:
+                await message.reply(f"{mention} 😭 Waduh server AI-nya lagi sibuk, coba lagi 5 detik lagi ya!")
                 return
+
             jawaban = jawaban.strip()
             chat_history[uid].append({"q": pertanyaan, "a": jawaban})
             if len(chat_history[uid]) > 10:
                 chat_history[uid] = chat_history[uid][-10:]
+
             full_jawaban = f"{mention} {jawaban}"
             if len(full_jawaban) > 1900:
                 await message.reply(full_jawaban[:1900])
@@ -136,6 +145,7 @@ async def on_message(message):
                     await message.channel.send(full_jawaban[i:i+1900])
             else:
                 await message.reply(full_jawaban)
+
         except Exception as e:
             print("ERROR AI:", e)
             await message.reply(f"{mention} Waduh error, coba lagi ya!")
