@@ -23,28 +23,33 @@ def bersihin_prompt(text):
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
-# ===== JAWABAN CADANGAN, BIAR NGGAK PERNAH DIEM / SIBUK LAGI =====
+# ===== JAWABAN LOKAL - BIAR TETEP NYAMBUNG KALAU API LAGI DOWN =====
 def jawaban_lokal(pertanyaan):
     q = pertanyaan.lower()
+    if "kata kata" in q or "kata-kata" in q or "quotes" in q or "motivasi" in q or "kata2" in q:
+        return random.choice([
+            "✨ Kata-kata hari ini: 'Jangan takut gagal, takutlah kalau nggak pernah nyoba sama sekali.'",
+            "✨ Kata-kata hari ini: 'Capek itu wajar, yang nggak wajar itu nyerah padahal udah setengah jalan.'",
+            "✨ Kata-kata hari ini: 'Kamu nggak harus jadi sempurna, cukup jadi versi terbaik dari dirimu kemarin.'",
+            "✨ Kata-kata hari ini: 'Hari ini mungkin berat, tapi besok bisa jadi hari terbaikmu. Bertahan ya.'",
+            "✨ Kata-kata hari ini: 'Jangan bandingin hidupmu sama orang lain, setiap orang punya waktunya sendiri.'",
+            "✨ Kata-kata hari ini: 'Galau boleh, tapi jangan lupa makan. Hati boleh patah, perut jangan.'"
+        ])
     if "galau" in q:
         return random.choice([
             "Galau kenapa? Cerita sini, aku dengerin kok. Jangan dipendem sendiri 😭",
             "Galau tuh wajar, sini cerita, siapa yang bikin galau?",
             "Udah, tarik napas dulu. Ceritain pelan-pelan, aku temenin sampe nggak galau lagi."
         ])
-    if "anjir" in q or "anjay" in q or "wkwk" in q or "lol" in q:
-        return random.choice([
-            "Anjir kenapa? Kaget ya? Cerita dong 😭",
-            "Wkwkwk kenapa anjir? Ada apa sih?",
-            "Anjirrr, spill dong ada apa!"
-        ])
-    if "halo" in q or "hi" in q or "hey" in q or "hai" in q:
+    if "cantik" in q or "ganteng" in q:
+        return "Hehe makasih 😆 Tapi yang lebih cantik / ganteng tuh kamu yang lagi baca ini ✨"
+    if "halo" in q or "hi" in q or "hai" in q or "hey" in q:
         return random.choice([
             "Halo juga! Lagi ngapain nih? Rebahan juga?",
             "Halo halo! Akhirnya nongol juga, lagi galau ya?",
             "Haiii! Kangen ya sama aku? 😆"
         ])
-    if "tidur" in q or "ngantuk" in q or "ketiduran" in q:
+    if "tidur" in q or "ngantuk" in q or "ketiduran" in q or "mau tidur" in q:
         return random.choice([
             "Udah ngantuk ya? Tidur gih, besok cerita lagi. Jangan begadang mulu!",
             "Kalau ngantuk tidur aja, jangan dipaksain. Aku jagain kok 😴",
@@ -56,6 +61,23 @@ def jawaban_lokal(pertanyaan):
         return "Kangen siapa nih? Spill dong, jangan disimpen sendiri 👀"
     if "bosen" in q or "bosan" in q:
         return "Bosen ya? Mau aku ceritain joke receh? Atau mau aku bikinin gambar? Ketik aja `buatin gambar kucing`"
+    if "joke" in q or "lucu" in q or "lawak" in q or "gombal" in q:
+        return random.choice([
+            "Kenapa ayam nyebrang jalan? Karena dia mau ke seberang. 😭 Maaf garing.",
+            "Apa bedanya kamu sama wifi? Kalau wifi bisa dicari, kalau kamu selalu dicari-cari di pikiranku. Eakkk.",
+            "Kenapa kucing takut sama komputer? Karena ada mouse-nya. 😭",
+            "Kamu tau nggak bedanya kamu sama bintang? Kalau bintang di langit, kalau kamu di hati aku. Eakkk ✨"
+        ])
+    if "anjir" in q or "anjay" in q or "wkwk" in q or "lol" in q:
+        return random.choice([
+            "Anjir kenapa? Kaget ya? Cerita dong 😭",
+            "Wkwkwk kenapa anjir? Ada apa sih?",
+            "Anjirrr, spill dong ada apa!"
+        ])
+    if "siapa kamu" in q or "kamu siapa" in q or "nama kamu" in q:
+        return "Aku veLsky! AI buatan kamu sendiri, temen ngobrol + temen bikin gambar. Mau ngobrol apa hari ini?"
+    if "makan" in q or "lapar" in q or "laper" in q:
+        return "Laper ya? Makan gih, jangan ditahan-tahan. Makan apa nih enaknya? Mie goreng?"
     return random.choice([
         "Oalah gitu, terus terus? Cerita lagi dong, aku penasaran 👀",
         "Hmm menarik, lanjut dong ceritanya!",
@@ -70,18 +92,20 @@ async def tanya_ai(pertanyaan, history_text):
         {"role": "user", "content": f"Riwayat:\n{history_text}\nUser: {pertanyaan}"}
     ]
 
-    # 1. COBA GROQ DULU - PALING CEPET & STABIL
+    # 1. GROQ - MODEL BARU YANG MASIH AKTIF
     if GROQ_KEY:
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.post("https://api.groq.com/openai/v1/chat/completions",
-                    json={"model": "llama-3.3-70b-versatile", "messages": messages, "max_tokens": 500, "temperature": 0.8},
+                    json={"model": "llama-3.1-8b-instant", "messages": messages, "max_tokens": 500, "temperature": 0.8},
                     headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"}, timeout=20) as resp:
                     if resp.status == 200:
                         data_json = await resp.json()
                         jawaban = data_json["choices"][0]["message"]["content"]
                         if jawaban and len(jawaban) > 2:
                             return jawaban.strip()
+                    else:
+                        print("GROQ STATUS:", resp.status)
         except Exception as e:
             print("GROQ ERROR:", e)
 
@@ -102,12 +126,12 @@ async def tanya_ai(pertanyaan, history_text):
     except Exception as e:
         print("POLLI ERROR:", e)
 
-    # 3. TERAKHIR: JAWABAN LOKAL, BIAR NGGAK PERNAH SIBUK
+    # 3. TERAKHIR: JAWABAN LOKAL
     return jawaban_lokal(pertanyaan)
 
 @client.event
 async def on_ready():
-    print(f"veLsky AI {client.user} online! Versi Lancar ON")
+    print(f"veLsky AI {client.user} online! Versi Lancar + Lokal ON")
 
 @client.event
 async def on_message(message):
@@ -176,13 +200,10 @@ async def on_message(message):
             history_text = ""
             for h in chat_history[uid][-4:]:
                 history_text += f"User: {h['q']}\nAI: {h['a']}\n"
-
             jawaban = await tanya_ai(pertanyaan, history_text)
-
             chat_history[uid].append({"q": pertanyaan, "a": jawaban})
             if len(chat_history[uid]) > 10:
                 chat_history[uid] = chat_history[uid][-10:]
-
             full_jawaban = f"{mention} {jawaban}"
             if len(full_jawaban) > 1900:
                 await message.reply(full_jawaban[:1900])
