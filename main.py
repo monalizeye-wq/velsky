@@ -4,7 +4,6 @@ import aiohttp
 import urllib.parse
 import random
 import re
-import asyncio
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -12,14 +11,10 @@ intents.members = True
 client = discord.Client(intents=intents)
 
 chat_history = {}
+GROQ_KEY = os.getenv("GROQ_API_KEY", "")
 POLLINATIONS_KEY = os.getenv("POLLINATIONS_KEY", "")
 
-GAMBAR_KEYWORDS = [
-    "buatkan gambar", "bikin gambar", "buat gambar",
-    "buatin gambar", "buatin", "buatkan", "bikin",
-    "gambar", "draw", "gambarkan", "image", "lukis",
-    "buatin foto", "buatkan foto", "foto"
-]
+GAMBAR_KEYWORDS = ["buatkan gambar", "bikin gambar", "buat gambar", "buatin gambar", "buatin", "buatkan", "bikin", "gambar", "draw", "gambarkan", "image", "lukis", "buatin foto", "buatkan foto", "foto"]
 
 def bersihin_prompt(text):
     text = re.sub(r'<@!?\d+>', '', text)
@@ -28,9 +23,91 @@ def bersihin_prompt(text):
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
+# ===== JAWABAN CADANGAN, BIAR NGGAK PERNAH DIEM / SIBUK LAGI =====
+def jawaban_lokal(pertanyaan):
+    q = pertanyaan.lower()
+    if "galau" in q:
+        return random.choice([
+            "Galau kenapa? Cerita sini, aku dengerin kok. Jangan dipendem sendiri 😭",
+            "Galau tuh wajar, sini cerita, siapa yang bikin galau?",
+            "Udah, tarik napas dulu. Ceritain pelan-pelan, aku temenin sampe nggak galau lagi."
+        ])
+    if "anjir" in q or "anjay" in q or "wkwk" in q or "lol" in q:
+        return random.choice([
+            "Anjir kenapa? Kaget ya? Cerita dong 😭",
+            "Wkwkwk kenapa anjir? Ada apa sih?",
+            "Anjirrr, spill dong ada apa!"
+        ])
+    if "halo" in q or "hi" in q or "hey" in q or "hai" in q:
+        return random.choice([
+            "Halo juga! Lagi ngapain nih? Rebahan juga?",
+            "Halo halo! Akhirnya nongol juga, lagi galau ya?",
+            "Haiii! Kangen ya sama aku? 😆"
+        ])
+    if "tidur" in q or "ngantuk" in q or "ketiduran" in q:
+        return random.choice([
+            "Udah ngantuk ya? Tidur gih, besok cerita lagi. Jangan begadang mulu!",
+            "Kalau ngantuk tidur aja, jangan dipaksain. Aku jagain kok 😴",
+            "Tidur gih, udah malem. Mimpi indah ya!"
+        ])
+    if "capek" in q or "lelah" in q:
+        return "Capek ya? Istirahat dulu gih, rebahan sambil dengerin lagu. Jangan terlalu dipaksain."
+    if "kangen" in q:
+        return "Kangen siapa nih? Spill dong, jangan disimpen sendiri 👀"
+    if "bosen" in q or "bosan" in q:
+        return "Bosen ya? Mau aku ceritain joke receh? Atau mau aku bikinin gambar? Ketik aja `buatin gambar kucing`"
+    return random.choice([
+        "Oalah gitu, terus terus? Cerita lagi dong, aku penasaran 👀",
+        "Hmm menarik, lanjut dong ceritanya!",
+        "Iya kah? Terus gimana? Aku dengerin kok.",
+        "Waduh, terus kamu gimana? Cerita lagi dong!"
+    ])
+
+async def tanya_ai(pertanyaan, history_text):
+    system_prompt = "Kamu adalah veLsky, AI yang ramah, lucu, santai, gaya bahasa anak Indonesia, gaul tapi sopan, suka pakai emoji dikit. Jawab singkat, maksimal 3 paragraf. Jangan bilang kamu Meta AI. Kamu adalah veLsky."
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": f"Riwayat:\n{history_text}\nUser: {pertanyaan}"}
+    ]
+
+    # 1. COBA GROQ DULU - PALING CEPET & STABIL
+    if GROQ_KEY:
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post("https://api.groq.com/openai/v1/chat/completions",
+                    json={"model": "llama-3.3-70b-versatile", "messages": messages, "max_tokens": 500, "temperature": 0.8},
+                    headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"}, timeout=20) as resp:
+                    if resp.status == 200:
+                        data_json = await resp.json()
+                        jawaban = data_json["choices"][0]["message"]["content"]
+                        if jawaban and len(jawaban) > 2:
+                            return jawaban.strip()
+        except Exception as e:
+            print("GROQ ERROR:", e)
+
+    # 2. CADANGAN: POLLINATIONS
+    try:
+        async with aiohttp.ClientSession() as session:
+            headers = {"Content-Type": "application/json"}
+            if POLLINATIONS_KEY:
+                headers["Authorization"] = f"Bearer {POLLINATIONS_KEY}"
+            async with session.post("https://text.pollinations.ai/openai",
+                json={"model": "openai", "messages": messages, "max_tokens": 500},
+                headers=headers, timeout=20) as resp:
+                if resp.status == 200:
+                    data_json = await resp.json()
+                    jawaban = data_json["choices"][0]["message"]["content"]
+                    if jawaban and len(jawaban) > 2:
+                        return jawaban.strip()
+    except Exception as e:
+        print("POLLI ERROR:", e)
+
+    # 3. TERAKHIR: JAWABAN LOKAL, BIAR NGGAK PERNAH SIBUK
+    return jawaban_lokal(pertanyaan)
+
 @client.event
 async def on_ready():
-    print(f"veLsky AI {client.user} online! API Baru ON")
+    print(f"veLsky AI {client.user} online! Versi Lancar ON")
 
 @client.event
 async def on_message(message):
@@ -42,13 +119,12 @@ async def on_message(message):
     content_lower = content.lower()
     mention = message.author.mention
 
-    # ===== 1. GAMBAR + MENTION - TURBO CEPET =====
+    # ===== GAMBAR =====
     is_gambar = False
     for kw in GAMBAR_KEYWORDS:
         if kw in content_lower:
             is_gambar = True
             break
-
     if is_gambar:
         prompt_gambar = bersihin_prompt(content_lower)
         if len(prompt_gambar) < 2:
@@ -64,8 +140,8 @@ async def on_message(message):
                 headers["Authorization"] = f"Bearer {POLLINATIONS_KEY}"
             async with aiohttp.ClientSession() as session:
                 async with session.get(image_url, headers=headers, timeout=60) as resp:
-                    if resp.status == 503 or resp.status == 429:
-                        await loading_msg.edit(content=f"{mention} 😭 Server gambarnya lagi penuh banget, coba lagi 10 detik lagi ya!\nKetik lagi: `buatin gambar {prompt_gambar}`")
+                    if resp.status in [503, 429]:
+                        await loading_msg.edit(content=f"{mention} 😭 Server gambarnya lagi penuh, coba lagi 10 detik lagi ya!\nKetik lagi: `buatin gambar {prompt_gambar}`")
                         return
                     if resp.status != 200:
                         await loading_msg.edit(content=f"{mention} Gagal bikin gambar, coba lagi ya!")
@@ -83,7 +159,7 @@ async def on_message(message):
                 pass
         return
 
-    # ===== 2. AUTO REPLY CHAT + MENTION - API BARU POST =====
+    # ===== CHAT AUTO REPLY + MENTION =====
     if content_lower.startswith(("!", "/", "vel ", "vh", "vz", "v ")):
         return
     if len(content) < 2:
@@ -101,39 +177,8 @@ async def on_message(message):
             for h in chat_history[uid][-4:]:
                 history_text += f"User: {h['q']}\nAI: {h['a']}\n"
 
-            system_prompt = "Kamu adalah veLsky, AI yang ramah, lucu, santai, gaya bahasa anak Indonesia, gaul tapi sopan, suka pakai emoji dikit. Jawab singkat, maksimal 3 paragraf. Jangan bilang kamu Meta AI. Kamu adalah veLsky."
+            jawaban = await tanya_ai(pertanyaan, history_text)
 
-            headers = {"Content-Type": "application/json"}
-            if POLLINATIONS_KEY:
-                headers["Authorization"] = f"Bearer {POLLINATIONS_KEY}"
-
-            payload = {
-                "model": "openai",
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": f"Riwayat:\n{history_text}\nUser: {pertanyaan}"}
-                ],
-                "max_tokens": 500
-            }
-
-            jawaban = ""
-            async with aiohttp.ClientSession() as session:
-                async with session.post("https://text.pollinations.ai/openai", json=payload, headers=headers, timeout=30) as resp:
-                    if resp.status == 200:
-                        data_json = await resp.json()
-                        try:
-                            jawaban = data_json["choices"][0]["message"]["content"]
-                        except:
-                            jawaban = ""
-                    else:
-                        print("API ERROR STATUS:", resp.status)
-                        jawaban = ""
-
-            if not jawaban or len(jawaban) < 2 or "404" in jawaban:
-                await message.reply(f"{mention} 😭 Waduh server AI-nya lagi sibuk, coba lagi 5 detik lagi ya!")
-                return
-
-            jawaban = jawaban.strip()
             chat_history[uid].append({"q": pertanyaan, "a": jawaban})
             if len(chat_history[uid]) > 10:
                 chat_history[uid] = chat_history[uid][-10:]
@@ -145,9 +190,8 @@ async def on_message(message):
                     await message.channel.send(full_jawaban[i:i+1900])
             else:
                 await message.reply(full_jawaban)
-
         except Exception as e:
             print("ERROR AI:", e)
-            await message.reply(f"{mention} Waduh error, coba lagi ya!")
+            await message.reply(f"{mention} {jawaban_lokal(pertanyaan)}")
 
 client.run(os.getenv("TOKEN"))
