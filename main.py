@@ -12,40 +12,36 @@ client = discord.Client(intents=intents)
 
 chat_history = {}
 
-# Semua kata yang dianggap minta gambar
 GAMBAR_KEYWORDS = [
-    "buatkan gambar", "bikin gambar", "buat gambar", 
-    "buatin gambar", "buatin", "buatkan", "bikin", 
+    "buatkan gambar", "bikin gambar", "buat gambar",
+    "buatin gambar", "buatin", "buatkan", "bikin",
     "gambar", "draw", "gambarkan", "image", "lukis",
-    "buatin foto", "buatkan foto"
+    "buatin foto", "buatkan foto", "foto"
 ]
 
 def bersihin_prompt(text):
-    # Hapus mention <@123456> dan <@!123456>
     text = re.sub(r'<@!?\d+>', '', text)
-    # Hapus kata sampah
-    for kata in ["buatkan gambar", "bikin gambar", "buat gambar", "buatin gambar", "buatin foto", "buatkan foto", "buatkan", "buatin", "bikin", "buat", "gambar", "draw", "gambarkan", "image", "lukis", "tolong", "dong", "ya", "please", "pls"]:
+    for kata in ["buatkan gambar", "bikin gambar", "buat gambar", "buatin gambar", "buatin foto", "buatkan foto", "buatkan", "buatin", "bikin", "buat", "gambar", "draw", "gambarkan", "image", "lukis", "tolong", "dong", "ya", "please", "pls", "foto"]:
         text = text.replace(kata, " ")
-    # Hapus spasi double
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
 @client.event
 async def on_ready():
-    print(f"veLsky AI {client.user} online! Auto Reply ON")
+    print(f"veLsky AI {client.user} online! Auto Reply + Turbo Image ON")
 
 @client.event
 async def on_message(message):
     if message.author == client.user or message.author.bot:
         return
-    
+
     content = message.content.strip()
     if not content:
         return
 
     content_lower = content.lower()
 
-    # ===== 1. GAMBAR - CEK DULU =====
+    # ===== 1. GAMBAR - TURBO CEPET =====
     is_gambar = False
     for kw in GAMBAR_KEYWORDS:
         if kw in content_lower:
@@ -54,39 +50,37 @@ async def on_message(message):
 
     if is_gambar:
         prompt_gambar = bersihin_prompt(content_lower)
-        
+
         if len(prompt_gambar) < 2:
             await message.channel.send("Mau gambar apa? Contoh: `buatin gambar kucing astronot`")
             return
 
-        async with message.channel.typing():
+        # Pesan loading biar tau bot lagi kerja
+        loading_msg = await message.channel.send(f"🎨 Lagi bikin gambar **{prompt_gambar}**... tunggu 5-10 detik ya {message.author.mention} ⏳")
+
+        try:
+            encoded = urllib.parse.quote(prompt_gambar)
+            seed = random.randint(1, 999999)
+            # TURBO = 3x lebih cepet dari FLUX, ukuran 768 biar cepet ke-load di HP
+            image_url = f"https://image.pollinations.ai/prompt/{encoded}?model=turbo&width=768&height=768&seed={seed}&nologo=true&enhance=true"
+
+            e = discord.Embed(title=f"🎨 {prompt_gambar}", description=f"Diminta oleh {message.author.mention}", color=0x9B59B6)
+            e.set_image(url=image_url)
+            e.set_footer(text="veLsky AI • Turbo - Cepet!")
+            await message.channel.send(embed=e)
+            await loading_msg.delete()
+
+        except Exception as e:
+            print("ERROR GAMBAR:", e)
             try:
-                encoded = urllib.parse.quote(prompt_gambar)
-                seed = random.randint(1, 999999)
-                # Model flux, paling stabil
-                image_url = f"https://image.pollinations.ai/prompt/{encoded}?model=flux&width=1024&height=1024&seed={seed}&nologo=true&enhance=true"
-
-                # Cara 1: Kirim sebagai Embed (biar cakep)
-                e = discord.Embed(title=f"🎨 {prompt_gambar}", description=f"Diminta oleh {message.author.mention}", color=0x9B59B6)
-                e.set_image(url=image_url)
-                e.set_footer(text="veLsky AI • Pollinations Flux")
-                await message.channel.send(embed=e)
-
-                # Cara 2: Kirim link langsung juga, biar kalau embed gagal tetep bisa dibuka
-                # Kita kirim sebagai pesan biasa, Discord otomatis preview gambarnya
-                # await message.channel.send(image_url)
-
-            except Exception as e:
-                print("ERROR GAMBAR:", e)
-                await message.channel.send("Gagal bikin gambar, coba lagi ya! Coba prompt yang lebih simpel, misal `buatin gambar kucing`")
+                await loading_msg.edit(content="Gagal bikin gambar, coba lagi ya! Coba prompt yang lebih simpel.")
+            except:
+                pass
         return
 
-    # ===== 2. AUTO REPLY CHAT - BALES SEMUA, NGGAK USAH MENTION =====
-    # Biar nggak bales command bot lain yang pakai prefix ! / / / vel
+    # ===== 2. AUTO REPLY CHAT - BALES SEMUA =====
     if content_lower.startswith(("!", "/", "vel ", "vh", "vz", "v ")):
         return
-
-    # Biar nggak bales pesan yang cuma emoji / stiker doang
     if len(content) < 2:
         return
 
@@ -99,7 +93,7 @@ async def on_message(message):
             uid = str(message.author.id)
             if uid not in chat_history:
                 chat_history[uid] = []
-            
+
             history_text = ""
             for h in chat_history[uid][-4:]:
                 history_text += f"User: {h['q']}\nAI: {h['a']}\n"
@@ -112,25 +106,20 @@ async def on_message(message):
             async with aiohttp.ClientSession() as session:
                 async with session.get(url, timeout=30) as resp:
                     jawaban = await resp.text()
-                    # Kalau error 404 / kosong, coba lagi dengan model lain
                     if not jawaban or len(jawaban) < 2 or "404" in jawaban or "Not Found" in jawaban:
-                        # Coba cara ke-2 pakai OpenAI endpoint
                         async with session.get(f"https://text.pollinations.ai/{urllib.parse.quote(pertanyaan)}?model=openai", timeout=30) as resp2:
                             jawaban = await resp2.text()
-                    
+
                     if not jawaban or len(jawaban) < 2:
                         await message.channel.send("Aduh AI-nya lagi bengong, coba tanya lagi ya!")
                         return
 
-                    # Bersihin jawaban kalau ada sampah
                     jawaban = jawaban.strip()
                     chat_history[uid].append({"q": pertanyaan, "a": jawaban})
-                    # Batasin history biar nggak numpuk
                     if len(chat_history[uid]) > 10:
                         chat_history[uid] = chat_history[uid][-10:]
 
                     if len(jawaban) > 1900:
-                        # Kirim per potong kalau kepanjangan
                         for i in range(0, len(jawaban), 1900):
                             await message.channel.send(jawaban[i:i+1900])
                     else:
